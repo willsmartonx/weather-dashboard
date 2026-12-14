@@ -165,7 +165,7 @@ main{max-width:1180px;margin:0 auto;padding:4px 12px calc(28px + var(--safeB));d
 /* daily */
 .dr{border-top:1px solid var(--line)}
 .dr:first-of-type{border-top:0}
-.dr summary{list-style:none;cursor:pointer;display:grid;grid-template-columns:3.4em 32px 3.3em 2.3em minmax(40px,1fr) 2.3em 14px;gap:8px;align-items:center;min-height:52px}
+.dr summary{list-style:none;cursor:pointer;display:grid;grid-template-columns:3.1em 30px 3.1em 2.2em minmax(60px,1fr) 2.4em 10px;gap:6px;align-items:center;min-height:52px}
 .dr summary::-webkit-details-marker{display:none}
 .dn{font-weight:650}
 .di{width:32px;height:32px}
@@ -193,7 +193,9 @@ main{max-width:1180px;margin:0 auto;padding:4px 12px calc(28px + var(--safeB));d
 .tacts{display:flex;gap:2px;flex:none}
 .tacts .ib{width:36px;height:36px}
 .tdays{display:flex;gap:8px;overflow-x:auto;padding:8px 0 4px;scrollbar-width:thin}
-.td{flex:0 0 74px;background:var(--soft);border-radius:12px;padding:8px 6px;text-align:center;font-size:13px}
+.td{flex:0 0 74px;background:var(--soft);border-radius:12px;padding:8px 6px;text-align:center;font-size:13px;cursor:pointer;border:2px solid transparent}
+.td.sel{border-color:var(--acc)}
+.treason{font-size:13.5px;margin:2px 0 4px}
 .td .ic{width:34px;height:34px;margin:2px auto}
 .td b{font-size:15px}
 .td .lo{color:var(--mut)}
@@ -558,7 +560,7 @@ async function loadRadar(){
 }
 async function radarIEM(){
   let valid = null;
-  try { const j = await getJSON('https://mesonet.agron.iastate.edu/data/gis/images/4326/USCOMP/n0q_0.json', 10000); if (j && j.meta && j.meta.valid) valid = new Date(j.meta.valid); } catch(e){}
+  try { const j = await getJSON('https://mesonet.agron.iastate.edu/data/gis/images/4326/USCOMP/n0q_0.json', 15000); if (j && j.meta && j.meta.valid) valid = new Date(j.meta.valid); } catch(e){}
   const bust = Math.floor(Date.now() / (5 * MIN)), fr = [];
   for (let m = 50; m >= 0; m -= 5) {
     const layer = m ? 'nexrad-n0q-900913-m' + String(m).padStart(2,'0') + 'm' : 'nexrad-n0q-900913';
@@ -656,7 +658,7 @@ function confidence(srcs, idx, tim){
   if (wet.length && dry.length) { score += 2; why.push({w:2, t: names(wet) + (wet.length > 1 ? ' have' : ' has') + ' rain, ' + names(dry) + (dry.length > 1 ? ' stay' : ' stays') + ' dry'}); }
   else if (maybe.length && rs.length > 1 && maybe.length < rs.length) { score += 1; why.push({w:1, t:'Rain is uncertain (' + rs.map(rtxt).join(', ') + ')'}); }
   else if (maybe.length && maybe.length === rs.length) { score += 1; why.push({w:.8, t:'Light or spotty rain possible'}); }
-  if (tim && tim.ec != null && tim.gfs != null) { const dh = Math.abs(tim.ec - tim.gfs); if (dh >= 4) { score += 1; why.push({w:1.5, t:'Models disagree on rain timing by about ' + Math.round(dh) + ' hours (ECMWF ' + tim.ecT + ', GFS ' + tim.gfsT + ')'}); } }
+  if (tim && tim.ec != null && tim.gfs != null) { const dh = Math.abs(tim.ec - tim.gfs); if (dh >= 4) { const w = dh >= 6 ? 2 : 1; score += w; why.push({w:1.5 + w, t:'Models disagree on rain timing by about ' + Math.round(dh) + ' hours (ECMWF ' + tim.ecT + ', GFS ' + tim.gfsT + ')'}); } }
   if (idx >= 5) { score += 1; why.push({w:.5, t:(idx + 1) + ' days out, so details can still shift'}); }
   const level = score <= 1 ? 'High' : score <= 3 ? 'Medium' : 'Low';
   let reason;
@@ -664,7 +666,7 @@ function confidence(srcs, idx, tim){
   if (!why.length) reason = who + ' agree within ' + Math.max(1, td) + '°' + (rs.length && rs.every(x => x.c === 'wet') ? ' and all call for rain' : rs.length && rs.every(x => x.c === 'dry') ? ' and all keep it dry' : '') + '.';
   else {
     const top = why.sort((a, b) => b.w - a.w).slice(0, 2).map(x => x.t);
-    reason = level === 'High' ? 'Sources mostly agree. ' + cap(top[0]) + '.' : top.map(cap).join('. ') + '.';
+    reason = level === 'High' ? 'Mostly in agreement. The one difference: ' + top[0].charAt(0).toLowerCase() + top[0].slice(1) + '.' : top.map(cap).join('. ') + '.';
   }
   return {level, reason};
 }
@@ -787,7 +789,7 @@ function renderHero(){
     const mx = Math.max(0.05, ...nc.seg.map(x => x.amt));
     box.hidden = false;
     box.innerHTML = '<div class="nc-t">' + dropI + esc(nc.text) + '</div>' +
-      (nc.any ? '<div class="nc-bars" aria-hidden="true">' + nc.seg.map(x => '<i class="' + (x.amt >= 0.004 ? '' : 'dry') + '" style="height:' + Math.max(6, Math.min(100, x.amt / mx * 100)).toFixed(0) + '%"></i>').join('') + '</div>' +
+      (nc.any ? '<div class="nc-bars" aria-hidden="true">' + nc.seg.map(x => '<i class="' + (x.amt >= 0.004 ? '' : 'dry') + '" style="height:' + Math.max(6, Math.min(100, Math.sqrt(x.amt / Math.max(0.1, mx)) * 100)).toFixed(0) + '%"></i>').join('') + '</div>' +
       '<div class="nc-ax"><span>Now</span><span>' + tHour(new Date(Date.now() + 60 * MIN)) + '</span><span>' + tHour(new Date(Date.now() + 120 * MIN)) + '</span><span>' + tHour(new Date(Date.now() + 180 * MIN)) + '</span></div>' : '') +
       '<div class="nc-src">15-minute model (Open-Meteo). Check the radar for what is falling now.</div>';
   } else {
@@ -990,12 +992,12 @@ function renderTrips(){
           const st = starts[s], tim = st && st.ec != null && st.gfs != null && ec.amt >= 0.1 && gf.amt >= 0.1 ? {ec: st.ec, gfs: st.gfs, ecT: st.ecT, gfsT: st.gfsT} : null;
           const c = confidence([ec, gf, bm.pop != null ? {n:'Blend', pop: bm.pop} : null], lead, tim);
           const code = g('weather_code','best_match',i);
-          return '<div class="td" title="' + esc((c ? c.level + ' confidence. ' + c.reason : '') ) + '"><div>' + esc(niceDate(s).split(',')[0]) + '</div><div class="ic">' + icon(catFromCode(code), true) + '</div>' +
+          return '<div class="td" role="button" tabindex="0" data-reason="' + esc((c ? c.level + ' confidence. ' + c.reason : 'Not enough sources to judge confidence.')) + '"><div>' + esc(niceDate(s).split(',')[0]) + '</div><div class="ic">' + icon(catFromCode(code), true) + '</div>' +
             '<b>' + r0(bm.hi) + '°</b> <span class="lo">' + r0(bm.lo) + '°</span><div class="pp">' + (bm.pop != null && bm.pop >= 10 ? dropI + ' ' + r0(bm.pop) + '%' : '&nbsp;') + '</div>' +
             (c ? '<div class="cbadge c-' + c.level + '" style="justify-content:center;font-size:11.5px"><i></i>' + c.level + '</div>' : '') + '</div>';
         }).join('') + '</div>' +
         (td.alerts && td.alerts.length ? '<div class="talert">NWS alert there: ' + esc([...new Set(td.alerts)].join(', ')) + '</div>' : '') +
-        '<p class="fine" style="margin:4px 0 0">Open-Meteo blend with ECMWF and GFS, checked ' + esc(ago(td.fetchedAt)) + '. Tap a day on a computer for the confidence reason, or open the trip for full detail.</p>';
+        '<p class="treason" aria-live="polite"></p><p class="fine" style="margin:4px 0 0">Open-Meteo blend with ECMWF and GFS, checked ' + esc(ago(td.fetchedAt)) + '. Tap a day for why, or the arrow to see the full forecast there.</p>';
       }
     }
     return '<div class="trip"><div class="tt"><div><b>' + esc(t.name) + '</b><div class="fine">' + esc(niceDate(t.start)) + ' to ' + esc(niceDate(t.end)) + ' · ' + when + '</div></div>' +
@@ -1003,7 +1005,10 @@ function renderTrips(){
       '<button class="ib" data-del="' + esc(t.id) + '" aria-label="Remove trip to ' + esc(t.name) + '"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button></div></div>' + body + '</div>';
   }).join('');
 }
+$('trips').onkeydown = e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.td[data-reason]')) { e.preventDefault(); e.target.click(); } };
 $('trips').onclick = e => {
+  const day = e.target.closest('.td[data-reason]');
+  if (day) { const tr = day.closest('.trip'); tr.querySelectorAll('.td').forEach(x => x.classList.toggle('sel', x === day)); tr.querySelector('.treason').textContent = day.dataset.reason; return; }
   const del = e.target.closest('[data-del]'), op = e.target.closest('[data-open]');
   if (del) {
     const all = getTrips(), t = all.find(x => x.id === del.dataset.del); if (!t) return;
