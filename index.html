@@ -136,8 +136,21 @@ main{max-width:1180px;margin:0 auto;padding:4px 12px calc(28px + var(--safeB));d
 .seg{display:inline-flex;background:var(--soft);border-radius:10px;padding:3px}
 .seg button{min-height:30px;padding:0 10px;border-radius:8px;font-size:13px;font-weight:600;color:var(--mut)}
 .seg button[aria-pressed=true]{background:var(--card);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.12)}
-.legend{display:flex;align-items:center;gap:6px;font-size:11.5px;color:var(--mut);padding:2px 14px 0}
-.legend i{flex:1;height:6px;border-radius:3px;background:linear-gradient(90deg,#04e9e7,#019ff4,#0300f4,#02fd02,#01c501,#008e00,#fdf802,#e5bc00,#fd9500,#fd0000,#d40000,#bc0000,#f800fd,#9854c6)}
+.legend{display:block;width:calc(100% - 20px);margin:2px 10px 0;padding:6px 4px 4px;border-radius:12px;text-align:start}
+.legend:hover{background:var(--soft)}
+.lg-bar{display:flex;gap:2px;height:10px}
+.lg-bar i{flex:1;border-radius:2px;box-shadow:inset 0 0 0 1px rgba(127,127,127,.18)}
+.lg-bar i:first-child{border-radius:5px 2px 2px 5px}.lg-bar i:last-child{border-radius:2px 5px 5px 2px}
+.lg-lab{display:flex;gap:2px;margin-top:4px}
+.lg-lab span{flex:1;font-size:11.5px;font-weight:600;line-height:1.15;text-align:center;color:var(--ink)}
+.lg-lab small{display:block;font-size:10px;font-weight:500;color:var(--mut);margin-top:1px}
+.lg-snow{display:flex;align-items:center;gap:6px;margin-top:6px;font-size:11.5px;color:var(--mut)}
+.lg-snow i{width:64px;height:8px;border-radius:4px;flex:none}
+.lg-more{font-size:11.5px;color:var(--acc);font-weight:600;margin-top:4px;text-align:end}
+table.lgt{width:100%;border-collapse:collapse;font-size:14px;margin-top:4px}
+table.lgt td,table.lgt th{padding:8px 4px;border-bottom:1px solid var(--line);text-align:start;vertical-align:middle}
+table.lgt th{font-size:12px;color:var(--mut);font-weight:600}
+table.lgt .sw{width:46px;height:16px;border-radius:4px;box-shadow:inset 0 0 0 1px rgba(127,127,127,.2)}
 #radarNote{padding:6px 14px 12px}
 .rl{transition:opacity .25s linear}
 #radarCard.full{position:fixed;inset:0;z-index:900;border-radius:0;display:flex;flex-direction:column;padding-top:var(--safeT);padding-bottom:var(--safeB)}
@@ -272,7 +285,7 @@ footer a{color:var(--acc)}
       <div class="mo bl"><button class="fab" id="play" aria-label="Pause radar loop"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg></button></div>
     </div>
     <div class="rc"><input type="range" id="frame" min="0" max="0" value="0" aria-label="Radar time"></div>
-    <div class="legend" id="legend"><span>Light</span><i></i><span>Heavy, hail</span></div>
+    <button type="button" class="legend" id="legend" aria-label="What the radar colours mean"></button>
     <div class="fine" id="radarNote"></div>
   </section>
 
@@ -332,6 +345,11 @@ footer a{color:var(--acc)}
     <button class="btn pri wide" id="tripSave" style="margin-top:14px">Save trip</button>
     <p class="fine">Trips are saved only in this browser on this device. They are not part of the web page or its code, and only the place's map coordinates go to the weather services.</p>
   </div>
+</dialog>
+
+<dialog class="sheet" id="legendSheet" aria-labelledby="lsT">
+  <div class="sh"><h2 id="lsT">What the colours mean</h2><button class="ib" data-close aria-label="Close">✕</button></div>
+  <div class="sb" id="legendBody"></div>
 </dialog>
 
 <div id="toast" role="status"><span id="toastT"></span><button id="toastB" hidden>Undo</button></div>
@@ -553,11 +571,56 @@ async function loadRadar(){
   keep.forEach(f => map.removeLayer(f.layer));
   frames = fr; $('frame').max = frames.length - 1; showFrame(lastPast);
   note.textContent = d.note + (note.dataset.hint ? ' ' + note.dataset.hint : '');
-  $('legend').style.display = radarSrc === 'iem' ? '' : 'none';
+  renderLegend();
   const t0 = Date.now();
   while (loaded < frames.length && Date.now() - t0 < 4000) await sleep(150);
   if (playing) loop();
 }
+/* Radar colour keys. Colours come from each source's own palette:
+   NEXRAD = IEM's n0q legend (mesonet.agron.iastate.edu/GIS/legends/N0Q.gif),
+   RainViewer = colour scheme 2 "Universal Blue" from rainviewer.com/files/rainviewer_api_colors_table.csv.
+   Rain rates are rough, from the standard Z = 200 R^1.6 conversion. */
+const BANDS = [
+  {w:'Sprinkles', d:'5 to 20', rate:'a trace', what:'Drizzle or sprinkles. Often does not reach the ground.'},
+  {w:'Light', d:'20 to 30', rate:'about 0.03 to 0.1 in/hr', what:'Light rain. Roads get wet.'},
+  {w:'Moderate', d:'30 to 40', rate:'about 0.1 to 0.5 in/hr', what:'Steady rain. Umbrella weather.'},
+  {w:'Heavy', d:'40 to 50', rate:'about 0.5 to 2 in/hr', what:'Downpours. Poor visibility, ponding on roads.'},
+  {w:'Very heavy', d:'50 to 60', rate:'2 in/hr or more', what:'Torrential rain, often in thunderstorms. Small hail possible.'},
+  {w:'Hail', d:'60+', rate:'', what:'Hail likely, strong storms. Check NWS warnings.'}
+];
+const KEYS = {
+  iem: {name:'NEXRAD', bands:[
+    'linear-gradient(90deg,#6a7ba9,#435e9f,#5ca9cd,#6fd6e8)',
+    'linear-gradient(90deg,#11d518,#0fc015,#0c9911)',
+    'linear-gradient(90deg,#0c9110,#096b0b,#095e09,#6f9207)',
+    'linear-gradient(90deg,#ffdd00,#ffc000,#ffa200,#ff8a00)',
+    'linear-gradient(90deg,#ff0000,#dc0000,#b10000,#860000)',
+    'linear-gradient(90deg,#ffd4ff,#f34bf4,#ac00fc,#6300d6)'],
+    note:'NEXRAD shows how strongly the radar beam bounces back (dBZ). It does not tell rain from snow: in winter, light snow shows as the blue and green "light" colours.'},
+  rv: {name:'RainViewer', bands:[
+    'linear-gradient(90deg,rgba(146,136,113,.45) 33%,rgba(206,192,135,.75) 33% 66%,#88ddee 66%)',
+    'linear-gradient(90deg,#00a3e0 50%,#0077aa 50%)',
+    'linear-gradient(90deg,#005588 50%,#ffee00 50%)',
+    'linear-gradient(90deg,#ffaa00 50%,#ff4400 50%)',
+    'linear-gradient(90deg,#c10000 50%,#ffaaff 50%)',
+    'linear-gradient(90deg,#ff77ff 50%,#ffffff 50%)'],
+    snow:'linear-gradient(90deg,#c7ffff,#9fdfff,#5f9fff,#2f6fff,#001fff)',
+    note:'RainViewer uses its "Universal Blue" colours: blues for light rain, yellow and orange as it gets heavier, red and pink for the heaviest. Where it thinks precipitation is snow, it shows pale to deep blue instead.'}
+};
+function renderLegend(){
+  const k = KEYS[radarSrc];
+  $('legend').innerHTML = '<div class="lg-bar">' + k.bands.map(b => '<i style="background:' + b + '"></i>').join('') + '</div>' +
+    '<div class="lg-lab">' + BANDS.map(b => '<span>' + b.w + '<small>' + b.d + '</small></span>').join('') + '</div>' +
+    (k.snow ? '<div class="lg-snow"><i style="background:' + k.snow + '"></i>Snow, light to heavy</div>' : '') +
+    '<div class="lg-more">dBZ (radar strength) · What do these mean?</div>';
+  $('legendBody').innerHTML = '<p class="fine" style="margin-top:0">' + esc(k.name) + ' colours. ' + esc(k.note) + '</p>' +
+    '<table class="lgt"><tr><th>Colour</th><th>Means</th><th>dBZ</th></tr>' +
+    BANDS.map((b, i) => '<tr><td><div class="sw" style="background:' + k.bands[i] + '"></div></td><td><b>' + b.w + '</b><br><span class="fine">' + esc(b.what) + (b.rate ? ' Roughly ' + b.rate + '.' : '') + '</span></td><td style="white-space:nowrap">' + b.d + '</td></tr>').join('') +
+    (k.snow ? '<tr><td><div class="sw" style="background:' + k.snow + '"></div></td><td><b>Snow</b><br><span class="fine">Pale blue is light snow, deep blue is heavy.</span></td><td>—</td></tr>' : '') +
+    '</table><p class="fine">dBZ is the strength of the radar echo. Rain rates are rough estimates; a bright core in a storm can mean hail rather than rain. Switch between NEXRAD and RainViewer above the map and this key changes with it.</p>';
+}
+$('legend').onclick = () => { renderLegend(); openSheet('legendSheet'); };
+
 async function radarIEM(){
   let valid = null;
   try { const j = await getJSON('https://mesonet.agron.iastate.edu/data/gis/images/4326/USCOMP/n0q_0.json', 15000); if (j && j.meta && j.meta.valid) valid = new Date(j.meta.valid); } catch(e){}
@@ -575,7 +638,7 @@ async function radarRV(){
   const past = j.radar.past.slice(-9), fc = j.radar.nowcast || [];
   const mk = (f, forecast) => ({url: j.host + f.path + '/256/{z}/{x}/{y}/2/1_1.png', time: new Date(f.time * 1000), forecast});
   return {issued: new Date(past[past.length - 1].time * 1000), data: {frames: past.map(f => mk(f, false)).concat(fc.map(f => mk(f, true))), attr:'Radar: RainViewer', opts:{maxNativeZoom:7},
-    note:'RainViewer worldwide radar, past 80 minutes' + (fc.length ? ' plus ' + fc.length + ' forecast frames, marked Forecast.' : '. No forecast frames offered right now.') + ' Coarser than NEXRAD up close, with its own colours.'}};
+    note:'RainViewer worldwide radar, past 80 minutes' + (fc.length ? ' plus ' + fc.length + ' forecast frames, marked Forecast.' : '. No forecast frames offered right now.') + ' Coarser than NEXRAD up close.'}};
 }
 
 /* ---------- NWS ---------- */
@@ -1169,6 +1232,7 @@ document.addEventListener('visibilitychange', () => {
 /* ---------- start ---------- */
 if (!window.L) { $('radarNote').innerHTML = '<p class="warn" style="margin:0">The map library didn\'t load, so radar is off. Forecasts still work.</p>'; }
 $('play').innerHTML = playIcon(true);
+renderLegend();
 renderTrips();
 setLoc(store.get('wx.last') || store.get('wx.home') || HOME_DEFAULT);
 loadTrips();
