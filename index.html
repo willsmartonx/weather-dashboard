@@ -581,11 +581,11 @@ async function loadRadar(){
    RainViewer = colour scheme 2 "Universal Blue" from rainviewer.com/files/rainviewer_api_colors_table.csv.
    Rain rates are rough, from the standard Z = 200 R^1.6 conversion. */
 const BANDS = [
-  {w:'Sprinkles', d:'5 to 20', rate:'a trace', what:'Drizzle or sprinkles. Often does not reach the ground.'},
-  {w:'Light', d:'20 to 30', rate:'about 0.03 to 0.1 in/hr', what:'Light rain. Roads get wet.'},
-  {w:'Moderate', d:'30 to 40', rate:'about 0.1 to 0.5 in/hr', what:'Steady rain. Umbrella weather.'},
-  {w:'Heavy', d:'40 to 50', rate:'about 0.5 to 2 in/hr', what:'Downpours. Poor visibility, ponding on roads.'},
-  {w:'Very heavy', d:'50 to 60', rate:'2 in/hr or more', what:'Torrential rain, often in thunderstorms. Small hail possible.'},
+  {w:'Sprinkles', d:'5 to 20', rate:'Only a trace.', what:'Drizzle or sprinkles. Often does not reach the ground.'},
+  {w:'Light', d:'20 to 30', rate:'About 0.03 to 0.1 inch an hour.', what:'Light rain. Roads get wet.'},
+  {w:'Moderate', d:'30 to 40', rate:'About 0.1 to 0.5 inch an hour.', what:'Steady rain. Umbrella weather.'},
+  {w:'Heavy', d:'40 to 50', rate:'About 0.5 to 2 inches an hour.', what:'Downpours. Poor visibility, ponding on roads.'},
+  {w:'Very heavy', d:'50 to 60', rate:'2 inches an hour or more.', what:'Torrential rain, often in thunderstorms. Small hail possible.'},
   {w:'Hail', d:'60+', rate:'', what:'Hail likely, strong storms. Check NWS warnings.'}
 ];
 const KEYS = {
@@ -615,7 +615,7 @@ function renderLegend(){
     '<div class="lg-more">dBZ (radar strength) · What do these mean?</div>';
   $('legendBody').innerHTML = '<p class="fine" style="margin-top:0">' + esc(k.name) + ' colours. ' + esc(k.note) + '</p>' +
     '<table class="lgt"><tr><th>Colour</th><th>Means</th><th>dBZ</th></tr>' +
-    BANDS.map((b, i) => '<tr><td><div class="sw" style="background:' + k.bands[i] + '"></div></td><td><b>' + b.w + '</b><br><span class="fine">' + esc(b.what) + (b.rate ? ' Roughly ' + b.rate + '.' : '') + '</span></td><td style="white-space:nowrap">' + b.d + '</td></tr>').join('') +
+    BANDS.map((b, i) => '<tr><td><div class="sw" style="background:' + k.bands[i] + '"></div></td><td><b>' + b.w + '</b><br><span class="fine">' + esc(b.what) + (b.rate ? ' ' + b.rate : '') + '</span></td><td style="white-space:nowrap">' + b.d + '</td></tr>').join('') +
     (k.snow ? '<tr><td><div class="sw" style="background:' + k.snow + '"></div></td><td><b>Snow</b><br><span class="fine">Pale blue is light snow, deep blue is heavy.</span></td><td>—</td></tr>' : '') +
     '</table><p class="fine">dBZ is the strength of the radar echo. Rain rates are rough estimates; a bright core in a storm can mean hail rather than rain. Switch between NEXRAD and RainViewer above the map and this key changes with it.</p>';
 }
