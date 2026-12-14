@@ -41,7 +41,7 @@ svg{display:block}
 .vh{position:absolute!important;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 
 /* top bar */
-.bar{position:sticky;top:0;z-index:600;padding:calc(var(--safeT) + 8px) 12px 8px;display:flex;align-items:center;gap:6px;
+.bar{position:sticky;top:0;z-index:600;padding:calc(var(--safeT) + 8px) max(12px, calc((100% - 1180px) / 2 + 14px)) 8px;display:flex;align-items:center;gap:6px;
   background:color-mix(in srgb,var(--bg) 82%,transparent);backdrop-filter:saturate(1.6) blur(16px);-webkit-backdrop-filter:saturate(1.6) blur(16px)}
 .place{display:flex;align-items:center;gap:6px;min-height:44px;padding:0 6px;border-radius:12px;flex:1 1 auto;text-align:start}
 .place b{font-size:19px;font-weight:700;letter-spacing:-.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -394,12 +394,14 @@ const fresh = s => s.status === 'ok' && Date.now() - s.fetchedAt < s.every * MIN
 const usable = s => s.status === 'ok' && (fresh(s) || (booting && s.cached));
 
 /* ---------- time formatting ---------- */
-const fmt = (d, o, z = tz) => new Intl.DateTimeFormat('en-US', Object.assign({timeZone: z}, o)).format(d);
+const FC = new Map();
+const fmtr = (loc, o) => { const k = loc + JSON.stringify(o); let f = FC.get(k); if (!f) { f = new Intl.DateTimeFormat(loc, o); FC.set(k, f); } return f; };
+const fmt = (d, o, z = tz) => fmtr('en-US', Object.assign({timeZone: z}, o)).format(d);
 const tShort = (d, z) => fmt(d, {hour:'numeric', minute:'2-digit'}, z);
 const tHour = (d, z) => fmt(d, {hour:'numeric'}, z).replace(' ', '');
 const tDay = (d, z) => fmt(d, {weekday:'short'}, z);
 const hour24 = (d, z) => +fmt(d, {hour:'numeric', hourCycle:'h23'}, z) % 24;
-const iso = (d, z = tz) => { const p = {}; for (const x of new Intl.DateTimeFormat('en-CA', {timeZone:z, year:'numeric', month:'2-digit', day:'2-digit'}).formatToParts(d)) p[x.type] = x.value; return p.year + '-' + p.month + '-' + p.day; };
+const iso = (d, z = tz) => { const p = {}; for (const x of fmtr('en-CA', {timeZone:z, year:'numeric', month:'2-digit', day:'2-digit'}).formatToParts(d)) p[x.type] = x.value; return p.year + '-' + p.month + '-' + p.day; };
 const tWhen = d => { if (!d) return '—'; return iso(d) === iso(new Date()) ? tShort(d) : fmt(d, {weekday:'short', hour:'numeric', minute:'2-digit'}); };
 const round5 = d => new Date(Math.round(d / (5 * MIN)) * 5 * MIN);
 const cToF = c => c == null ? null : c * 9/5 + 32;
@@ -628,7 +630,7 @@ async function loadForecasts(){
     }),
     run('models', async () => {
       await sleep(300);
-      const j = await getJSON(OMQ(loc) + '&models=ecmwf_ifs025,gfs_seamless&daily=temperature_2m_max,temperature_2m_min,precipitation_sum&hourly=precipitation&forecast_days=8');
+      const j = await getJSON(OMQ(loc) + '&models=ecmwf_ifs025,gfs_seamless&daily=temperature_2m_max,temperature_2m_min,precipitation_sum&hourly=precipitation,temperature_2m&forecast_days=9');
       return {issued: null, data: j};
     }));
   await Promise.all(jobs);
@@ -677,6 +679,23 @@ function rainStarts(md, zone){
       const d = new Date(t * 1000), k = iso(d, zone);
       out[k] = out[k] || {};
       if (out[k][m] == null) { out[k][m] = hour24(d, zone); out[k][m + 'T'] = tHour(d, zone); }
+    });
+  }
+  return out;
+}
+
+// overnight low (6 PM to 8 AM next morning), to compare with the NWS night period
+function nightLows(md, zone){
+  const out = {};
+  if (!md || !md.hourly) return out;
+  for (const m of ['ecmwf_ifs025','gfs_seamless']) {
+    const a = md.hourly['temperature_2m_' + m]; if (!a) continue;
+    md.hourly.time.forEach((t, i) => {
+      if (a[i] == null) return;
+      const d = new Date(t * 1000), h = hour24(d, zone);
+      const k = h >= 18 ? iso(d, zone) : h <= 8 ? iso(new Date(d - DAY), zone) : null;
+      if (!k) return;
+      out[k] = out[k] || {}; out[k][m] = Math.min(out[k][m] ?? Infinity, a[i]);
     });
   }
   return out;
@@ -855,7 +874,7 @@ function dailyRows(){
   const omBy = {}, mdBy = {};
   if (om) om.time.forEach((t, i) => omBy[iso(new Date((t + 43200) * 1000))] = i);
   if (md && md.daily) md.daily.time.forEach((t, i) => mdBy[iso(new Date((t + 43200) * 1000))] = i);
-  const starts = rainStarts(md, tz);
+  const starts = rainStarts(md, tz), nl = nightLows(md, tz);
   const out = [];
   const ds = S.daily;
   if (usable(ds) && ds.data) {
@@ -882,6 +901,11 @@ function dailyRows(){
     const g = (key, model) => md && md.daily && mi != null && md.daily[key + '_' + model] ? md.daily[key + '_' + model][mi] : null;
     r.ec = md && mi != null ? {n:'ECMWF', hi: g('temperature_2m_max','ecmwf_ifs025'), lo: g('temperature_2m_min','ecmwf_ifs025'), amt: g('precipitation_sum','ecmwf_ifs025')} : null;
     r.gfs = md && mi != null ? {n:'GFS', hi: g('temperature_2m_max','gfs_seamless'), lo: g('temperature_2m_min','gfs_seamless'), amt: g('precipitation_sum','gfs_seamless')} : null;
+    if (r.src === 'NWS' && nl[r.k]) {
+      // NWS lows are for the night after each day, so compare model lows over the same night
+      if (r.ec) r.ec.lo = r.lo == null ? null : nl[r.k].ecmwf_ifs025 ?? r.ec.lo;
+      if (r.gfs) r.gfs.lo = r.lo == null ? null : nl[r.k].gfs_seamless ?? r.gfs.lo;
+    }
     const st = starts[r.k];
     const tim = st && st.ec != null && st.gfs != null && r.ec && r.gfs && r.ec.amt >= 0.1 && r.gfs.amt >= 0.1 ? {ec: st.ec, gfs: st.gfs, ecT: st.ecT, gfsT: st.gfsT} : null;
     const nws = r.src === 'NWS' ? {n:'NWS', hi: r.hi, lo: r.lo, pop: r.pop} : {n:'Blend', hi: r.hi, lo: r.lo, pop: r.pop};
@@ -910,8 +934,8 @@ function renderDaily(){
       '<div class="dx"><p style="font-weight:650;margin-top:2px">' + esc(r.date) + ' · ' + esc(r.sf) + (r.amt != null && r.amt >= 0.01 ? ' · about ' + r.amt.toFixed(2) + ' in of rain' : '') + '</p>' +
       (r.conf ? '<p class="ctag c-' + r.conf.level + '"><span class="cdot"></span><span><b>' + r.conf.level + ' confidence.</b> ' + esc(r.conf.reason) + '</span></p>' : '<p class="fine">Not enough sources loaded to judge confidence.</p>') +
       r.det.map(d => '<p><b>' + esc(d.n) + ':</b> ' + esc(d.t) + '</p>').join('') +
-      '<table class="mt"><tr><th>Source</th><th>High</th><th>Low</th><th>Rain</th></tr>' +
-      mrow({hi: r.hi, lo: r.lo, amt: r.amt, pop: r.pop}, esc(r.src)) + mrow(r.ec, 'ECMWF') + mrow(r.gfs, 'GFS') + (r.src === 'NWS' ? mrow(r.om, 'Blend') : '') + '</table></div></details>';
+      '<table class="mt"><tr><th>Source</th><th>High</th><th>' + (r.src === 'NWS' ? 'Low that night' : 'Low') + '</th><th>Rain</th></tr>' +
+      mrow({hi: r.hi, lo: r.lo, amt: r.amt, pop: r.pop}, esc(r.src)) + mrow(r.ec, 'ECMWF') + mrow(r.gfs, 'GFS') + '</table></div></details>';
   }).join('') || '<p class="empty">No daily forecast available.</p>';
 }
 
