@@ -425,13 +425,14 @@ function renderNow(){
   const o = S.obs, m = S.om, box = $('now');
   const om = m.data && m.data.current;
   const obsGood = o.status === 'ok' && fresh(o) && o.issued && Date.now() - o.issued < 100 * MIN;
-  let temp, feels, cond, wind, wdir, gust, hum, srcLine;
+  let temp, feels, cond, wind, wdir, gust, hum, srcLine, windNote = '';
   if (obsGood) {
     const p = o.data;
     temp = cToF(p.temperature.value);
     feels = cToF((p.heatIndex && p.heatIndex.value) ?? (p.windChill && p.windChill.value)) ?? temp;
     cond = p.textDescription || (om ? WMO[om.weather_code] : '');
     wind = kmhToMph(p.windSpeed && p.windSpeed.value); wdir = p.windDirection && p.windDirection.value;
+    if (wind == null && om && fresh(m)) { wind = om.wind_speed_10m; wdir = om.wind_direction_10m; windNote = ' Wind: Open-Meteo model (station sent none).'; }
     gust = kmhToMph(p.windGust && p.windGust.value) ?? (om && fresh(m) ? om.wind_gusts_10m : null);
     hum = p.relativeHumidity && p.relativeHumidity.value;
     srcLine = 'Observed at ' + esc(p.station) + ' (' + esc(p.stationName) + '), ' + esc(tShort(o.issued)) + '. NWS.';
@@ -467,12 +468,12 @@ function renderNow(){
     '<div class="facts">' +
       '<div><span>Feels like</span><strong>' + r0(feels) + '°</strong></div>' +
       '<div><span>Humidity</span><strong>' + r0(hum) + '%</strong></div>' +
-      '<div><span>Wind</span><strong>' + esc(compass(wdir)) + ' ' + r0(wind) + ' mph</strong></div>' +
+      '<div><span>Wind</span><strong>' + (wind == null ? '—' : esc(compass(wdir)) + ' ' + r0(wind) + ' mph') + '</strong></div>' +
       '<div><span>Gusts</span><strong>' + (gust == null ? '—' : r0(gust) + ' mph') + '</strong></div>' +
       '<div><span>Rain chance, next hour</span><strong>' + (pop == null ? '—' : r0(pop) + '%') + '</strong></div>' +
       '<div><span>Rain expected, next hour</span><strong>' + (amt == null ? '—' : amt.toFixed(2) + ' in') + '</strong></div>' +
     '</div>' +
-    '<div class="src">' + srcLine + (popSrc ? ' Rain chance: ' + esc(popSrc) + '.' : '') + (amt != null ? ' Rain amount: Open-Meteo 15-minute model.' : '') + '</div>' +
+    '<div class="src">' + srcLine + windNote + (popSrc ? ' Rain chance: ' + esc(popSrc) + '.' : '') + (amt != null ? ' Rain amount: Open-Meteo 15-minute model.' : '') + '</div>' +
     (o.status === 'fail' && nwsOk ? '<p class="warn">No usable NWS station report (' + esc(o.err) + ').</p>' : '');
 }
 
