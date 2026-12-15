@@ -1179,8 +1179,11 @@ const PTR = [
   {k:'r', w:'Rising', min:1.55, max:3.55},
   {k:'rf', w:'Rising fast', min:3.55, max:99}];
 const ptrend = d3 => PTR.find(t => d3 >= t.min && d3 < t.max) || PTR[3];
-function pmeaning(t, lv, d12){
+function pmeaning(t, lv, d12, f6){
   const low = lv.k === 'low' || lv.k === 'vlow';
+  // when the forecast for the next 6 hours runs against the recent trend, say so
+  if (f6 != null && f6 <= -1 && /^(s|sr|r|rf)$/.test(t.k)) return (t.k === 's' ? 'Steady for now' : 'Up a little for now') + ', but the forecast has it falling over the next few hours: unsettled weather is likely first.';
+  if (f6 != null && f6 >= 1 && /^(s|sf|f|ff)$/.test(t.k)) return (t.k === 's' ? 'Steady for now' : 'Down for now') + ', but the forecast has it rising within a few hours: the weather should improve.';
   switch (t.k) {
     case 'ff': return 'Falling fast: a storm or strong front is close. Wind and rain are likely within about 12 hours.';
     case 'f': return 'Falling: unsettled weather is likely within 12 to 24 hours.';
@@ -1298,11 +1301,12 @@ function renderPressure(){
     box.innerHTML = '<p class="empty">' + (waiting ? 'Loading pressure…' : 'No pressure data right now.') + '</p>'; $('presSrc').textContent = ''; renderPresKey(null); return;
   }
   const lv = plev(m.now[1]), tr = m.d3 != null ? ptrend(m.d3) : null;
+  const p6 = m.fut.length > 3 ? nearAt(m.fut, m.now[0] + 360 * MIN, 70 * MIN) : null, f6 = p6 ? p6[1] - m.now[1] : null;
   const chg = (d, lab) => '<div><span>' + lab + '</span><b>' + (d == null ? '—' : sgn(inHg(d), 2) + ' in') + '</b>' + (d == null ? '' : '<small>' + sgn(d, 1) + ' hPa</small>') + '</div>';
   box.innerHTML = '<div class="pv"><div><span class="pbig">' + fIn(m.now[1]) + '</span><span class="pu">inHg</span><div class="fine">' + m.now[1].toFixed(1) + ' hPa · ' + lv.w + '</div></div>' +
     (tr ? '<span class="ptr t-' + tr.k + '">' + arrowI(tr.k) + tr.w + '</span>' : '') + '</div>' +
     '<div class="pchg">' + chg(m.d3, 'Past 3 hours') + chg(m.d12, 'Past 12 hours') + '</div>' +
-    (tr ? '<p class="pmean t-' + tr.k + '"><i></i><span>' + esc(pmeaning(tr, lv, m.d12)) + '</span></p>' : '<p class="fine">Not enough readings yet to show a trend.</p>') +
+    (tr ? '<p class="pmean t-' + tr.k + '"><i></i><span>' + esc(pmeaning(tr, lv, m.d12, f6)) + '</span></p>' : '<p class="fine">Not enough readings yet to show a trend.</p>') +
     presChart(m) + '<p class="pfc">' + esc(presForecastLine(m)) + '</p>' +
     '<p class="fine" style="margin:4px 0 0">' + (m.src === 'station'
       ? 'Measured at ' + esc(m.station.name) + ' (' + esc(m.station.station) + '), last report ' + esc(ago(m.now[0])) + '. Dashed line: Open-Meteo forecast, lined up with that reading.'
